@@ -3,7 +3,7 @@
 # Guide: https://github.com/seferin-x/calmcp
 services:
   calmcp:
-    image: ${CALMCP_IMAGE:-ghcr.io/seferin-x/calmcp:0.6.0}
+    image: ${CALMCP_IMAGE:-ghcr.io/seferin-x/calmcp:0.6.1}
     ports:
       - "${CALMCP_PORT:-8443}:8443"
     volumes:

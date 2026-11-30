@@ -21,7 +21,7 @@ release, for example `ghcr.io/seferin-x/calmcp:0.6.0`.
    ```bash
    mkdir calmcp && cd calmcp
    curl -fLO https://github.com/seferin-x/calmcp/releases/latest/download/compose.yaml
-   curl -fLO https://github.com/seferin-x/calmcp/releases/latest/download/.env.example
+   curl -fL -o .env.example https://github.com/seferin-x/calmcp/releases/latest/download/env.example
    ```
 
 2. Copy `.env.example` to `.env`, then put a token after
@@ -109,7 +109,7 @@ Read them with
      -v caldata:/data \
      -e CALMCP_AUTH_TOKEN=change-me \
      -e CALMCP_BOOTSTRAP=true \
-     ghcr.io/seferin-x/calmcp:0.6.0
+     ghcr.io/seferin-x/calmcp:0.6.1
    ```
 
    - `-v caldata:/data` holds the `.cal` files, the lock file and the
@@ -163,7 +163,7 @@ docker run -d --name calmcp \
   -e CALMCP_MODE=nats \
   -e CALMCP_CORPUS=mycorpus \
   -e CALMCP_AUTH_TOKEN=change-me \
-  ghcr.io/seferin-x/calmcp:0.6.0
+  ghcr.io/seferin-x/calmcp:0.6.1
 ```
 
 The JetStream store is `/data/.calmcp/nats` on the same volume, so the
@@ -182,7 +182,7 @@ docker run -d --name calmcp \
   -e CALMCP_NATS_LISTEN=0.0.0.0:4222 \
   -e CAL_NATS_NKEY=/creds/user.nk \
   -e CALMCP_AUTH_TOKEN=change-me \
-  ghcr.io/seferin-x/calmcp:0.6.0
+  ghcr.io/seferin-x/calmcp:0.6.1
 ```
 
 Generate a seed with `calcli nats nkey gen`; the mounted file must have mode 0600
@@ -200,7 +200,7 @@ docker run -d --name calmcp \
   -e CALMCP_CORPUS=mycorpus \
   -e CAL_NATS_NKEY=/creds/user.nk \
   -e CALMCP_AUTH_TOKEN=change-me \
-  ghcr.io/seferin-x/calmcp:0.6.0
+  ghcr.io/seferin-x/calmcp:0.6.1
 ```
 
 `CALMCP_NATS_URL` selects NATS mode with an external broker. The
@@ -223,7 +223,7 @@ docker run -d --name calmcp \
   -p 8443:8443 \
   -v caldata:/data \
   -e CALMCP_AUTH_TOKEN=change-me \
-  ghcr.io/seferin-x/calmcp:0.6.0 --mode=nats --corpus=mycorpus
+  ghcr.io/seferin-x/calmcp:0.6.1 --mode=nats --corpus=mycorpus
 ```
 
 A mounted YAML config file is selected with `CALMCP_CONFIG`:
@@ -234,7 +234,7 @@ docker run -d --name calmcp \
   -v caldata:/data \
   -v ./calmcp.yaml:/calmcp.yaml:ro \
   -e CALMCP_CONFIG=/calmcp.yaml \
-  ghcr.io/seferin-x/calmcp:0.6.0
+  ghcr.io/seferin-x/calmcp:0.6.1
 ```
 
 To run with Docker Compose, see
@@ -271,7 +271,7 @@ docker run -d --name calmcp \
   -e CALMCP_TLS_CERT=/certs/tls.crt \
   -e CALMCP_TLS_KEY=/certs/tls.key \
   -e CALMCP_AUTH_TOKEN=change-me \
-  ghcr.io/seferin-x/calmcp:0.6.0
+  ghcr.io/seferin-x/calmcp:0.6.1
 ```
 
 The key must be readable by uid 65532, the container user; on a

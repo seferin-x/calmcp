@@ -7,8 +7,10 @@ name: Release
 #
 # The release-dist job of the source repository pushes a commit and a tag
 # v<version> to this repository. The tag push starts this workflow, which
-# creates the GitHub release for the tag with compose.yaml and .env.example as
-# assets. The README downloads them from releases/latest/download/<file>.
+# creates the GitHub release for the tag with compose.yaml and env.example as
+# assets. GitHub does not allow an asset name that starts with a dot (it
+# renames .env.example to default.env.example), so .env.example is attached as
+# env.example. The README downloads them from releases/latest/download/<file>.
 on:
   push:
     tags:
@@ -60,14 +62,15 @@ jobs:
 
           \`\`\`bash
           curl -fLO https://github.com/$GH_REPO/releases/download/$TAG/compose.yaml
-          curl -fLO https://github.com/$GH_REPO/releases/download/$TAG/.env.example
+          curl -fL -o .env.example https://github.com/$GH_REPO/releases/download/$TAG/env.example
           cp .env.example .env    # then set CALMCP_AUTH_TOKEN (openssl rand -hex 24)
           docker compose up -d
           \`\`\`
 
           The README explains each step and how to upgrade.
           EOF
-          gh release create "$TAG" compose.yaml .env.example \
+          cp .env.example "$RUNNER_TEMP/env.example"
+          gh release create "$TAG" compose.yaml "$RUNNER_TEMP/env.example" \
             --verify-tag \
             --title "calmcp $VERSION" \
             --notes-file "$RUNNER_TEMP/notes.md"

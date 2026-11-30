@@ -12,7 +12,7 @@ This repository holds what you need to run the image: the Docker Compose
 files, a guide, and the releases. The source code is in a private
 repository. Each release here is made automatically when calmcp is released.
 
-This version: **0.6.0**. Image: `ghcr.io/seferin-x/calmcp:0.6.0`.
+This version: **0.6.1**. Image: `ghcr.io/seferin-x/calmcp:0.6.1`.
 
 ## Before you start
 
@@ -40,7 +40,7 @@ Docker keeps the login, so you do this once per machine.
    ```bash
    mkdir calmcp && cd calmcp
    curl -fLO https://github.com/seferin-x/calmcp/releases/latest/download/compose.yaml
-   curl -fLO https://github.com/seferin-x/calmcp/releases/latest/download/.env.example
+   curl -fL -o .env.example https://github.com/seferin-x/calmcp/releases/latest/download/env.example
    ```
 
 2. Copy `.env.example` to `.env` and create a token:
@@ -95,7 +95,7 @@ and the model in it.
 | `docs/run-calmcp-in-docker.md` | The full guide: data sources, certificates, a reverse proxy, operations |
 
 In both files of a release, the image is pinned to that release, for
-example `ghcr.io/seferin-x/calmcp:0.6.0`. `CALMCP_IMAGE` in `.env`
+example `ghcr.io/seferin-x/calmcp:0.6.1`. `CALMCP_IMAGE` in `.env`
 chooses the image.
 
 ## Image tags
@@ -104,7 +104,7 @@ The image is built for `linux/amd64` and `linux/arm64`.
 
 | Tag | Image |
 |---|---|
-| `<version>`, for example `0.6.0` | That release |
+| `<version>`, for example `0.6.1` | That release |
 | `<major>.<minor>` | The newest release of that minor version |
 | `latest` | The newest release |
 | `edge` | The newest development build; not a release |
@@ -112,7 +112,7 @@ The image is built for `linux/amd64` and `linux/arm64`.
 
 Use a version tag for anything long-lived. The releases of this repository
 use the same version numbers as the image, with a `v` in front: release
-`v0.6.0` runs image `0.6.0`.
+`v0.6.1` runs image `0.6.1`.
 
 ## Upgrade
 
