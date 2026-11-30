@@ -1,0 +1,73 @@
+name: Release
+
+# The workflow of the distribution repository seferin-x/calmcp. The source
+# repository writes it to .github/workflows/release.yml there with
+# scripts/build-dist.sh; edit it in the source repository
+# (deploy/dist/release.yml), not here.
+#
+# The release-dist job of the source repository pushes a commit and a tag
+# v<version> to this repository. The tag push starts this workflow, which
+# creates the GitHub release for the tag with compose.yaml and .env.example as
+# assets. The README downloads them from releases/latest/download/<file>.
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  release:
+    name: Create the GitHub release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # This repository's own GITHUB_TOKEN creates the release.
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Create the release with compose.yaml and .env.example
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSION="${TAG#v}"
+          IMAGE="ghcr.io/seferin-x/calmcp:$VERSION"
+          grep -qF "$IMAGE" compose.yaml || { echo "::error::compose.yaml does not name $IMAGE"; exit 1; }
+          grep -qF "$IMAGE" .env.example || { echo "::error::.env.example does not name $IMAGE"; exit 1; }
+          cat >"$RUNNER_TEMP/notes.md" <<EOF
+          Image: \`$IMAGE\` (linux/amd64 and linux/arm64).
+
+          The image package is private. Log in to ghcr.io first with a GitHub
+          personal access token (classic) that has the \`read:packages\` scope,
+          and ask the owner for access to the package:
+
+          \`\`\`bash
+          echo "\$GHCR_TOKEN" | docker login ghcr.io -u <github-user> --password-stdin
+          \`\`\`
+
+          Run this release:
+
+          \`\`\`bash
+          curl -fLO https://github.com/$GH_REPO/releases/download/$TAG/compose.yaml
+          curl -fLO https://github.com/$GH_REPO/releases/download/$TAG/.env.example
+          cp .env.example .env    # then set CALMCP_AUTH_TOKEN (openssl rand -hex 24)
+          docker compose up -d
+          \`\`\`
+
+          The README explains each step and how to upgrade.
+          EOF
+          gh release create "$TAG" compose.yaml .env.example \
+            --verify-tag \
+            --title "calmcp $VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md"

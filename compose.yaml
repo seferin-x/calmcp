@@ -1,0 +1,19 @@
+# calmcp with embedded NATS and the CalVis web app, served over HTTPS.
+# Copy .env.example to .env, set CALMCP_AUTH_TOKEN, then run: docker compose up -d
+# Guide: https://github.com/seferin-x/calmcp
+services:
+  calmcp:
+    image: ${CALMCP_IMAGE:-ghcr.io/seferin-x/calmcp:0.6.0}
+    ports:
+      - "${CALMCP_PORT:-8443}:8443"
+    volumes:
+      - caldata:/data
+    restart: unless-stopped
+    environment:
+      CALMCP_MODE: nats
+      CALMCP_CORPUS: ${CALMCP_CORPUS:-default}
+      CALMCP_BOOTSTRAP: "true"
+      CALMCP_AUTH_TOKEN: ${CALMCP_AUTH_TOKEN:?CALMCP_AUTH_TOKEN is not set. Copy .env.example to .env and set CALMCP_AUTH_TOKEN (openssl rand -hex 24)}
+
+volumes:
+  caldata:
