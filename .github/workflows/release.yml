@@ -45,14 +45,18 @@ jobs:
         run: |
           VERSION="${TAG#v}"
           IMAGE="ghcr.io/seferin-x/calmcp:$VERSION"
-          grep -qF "$IMAGE" compose.yaml || { echo "::error::compose.yaml does not name $IMAGE"; exit 1; }
-          grep -qF "$IMAGE" .env.example || { echo "::error::.env.example does not name $IMAGE"; exit 1; }
+          CALAGENT="ghcr.io/seferin-x/calagent:$VERSION"
+          for img in "$IMAGE" "$CALAGENT"; do
+            for f in compose.yaml .env.example; do
+              grep -qF "$img" "$f" || { echo "::error::$f does not name $img"; exit 1; }
+            done
+          done
           cat >"$RUNNER_TEMP/notes.md" <<EOF
-          Image: \`$IMAGE\` (linux/amd64 and linux/arm64).
+          Images: \`$IMAGE\` and \`$CALAGENT\` (linux/amd64 and linux/arm64).
 
-          The image package is private. Log in to ghcr.io first with a GitHub
+          The image packages are private. Log in to ghcr.io first with a GitHub
           personal access token (classic) that has the \`read:packages\` scope,
-          and ask the owner for access to the package:
+          and ask the owner for access to both packages:
 
           \`\`\`bash
           echo "\$GHCR_TOKEN" | docker login ghcr.io -u <github-user> --password-stdin
@@ -63,9 +67,13 @@ jobs:
           \`\`\`bash
           curl -fLO https://github.com/$GH_REPO/releases/download/$TAG/compose.yaml
           curl -fL -o .env.example https://github.com/$GH_REPO/releases/download/$TAG/env.example
-          cp .env.example .env    # then set CALMCP_AUTH_TOKEN (openssl rand -hex 24)
+          cp .env.example .env    # optional: set the CALAGENT_* model settings
           docker compose up -d
+          docker compose exec calmcp /calmcp --print-auth-token
           \`\`\`
+
+          calmcp generates its token on first start; the last command prints
+          it. Open https://localhost:8443 and connect CalVis with it.
 
           The README explains each step and how to upgrade.
           EOF

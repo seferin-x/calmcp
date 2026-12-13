@@ -1,9 +1,14 @@
-# calmcp with embedded NATS and the CalVis web app, served over HTTPS.
-# Copy .env.example to .env, set CALMCP_AUTH_TOKEN, then run: docker compose up -d
+# calmcp with embedded NATS and the CalVis web app, served over HTTPS, and
+# calagent, the agent behind the CalVis Chat pane.
+# Copy .env.example to .env (optional: set the CALAGENT_* model settings),
+# then run: docker compose up -d
+# calmcp generates every token, the NATS seed and the certificate on the
+# volume. Show the token with: docker compose exec calmcp /calmcp --print-auth-token
+# Needs Docker Compose v2.23 or newer (configs with inline content).
 # Guide: https://github.com/seferin-x/calmcp
 services:
   calmcp:
-    image: ${CALMCP_IMAGE:-ghcr.io/seferin-x/calmcp:0.6.1}
+    image: ${CALMCP_IMAGE:-ghcr.io/seferin-x/calmcp:0.7.0}
     ports:
       - "${CALMCP_PORT:-8443}:8443"
     volumes:
@@ -13,7 +18,75 @@ services:
       CALMCP_MODE: nats
       CALMCP_CORPUS: ${CALMCP_CORPUS:-default}
       CALMCP_BOOTSTRAP: "true"
-      CALMCP_AUTH_TOKEN: ${CALMCP_AUTH_TOKEN:?CALMCP_AUTH_TOKEN is not set. Copy .env.example to .env and set CALMCP_AUTH_TOKEN (openssl rand -hex 24)}
+      # Empty: calmcp generates a token into CALMCP_AUTH_TOKEN_FILE. A value
+      # set in .env replaces it and is written to that file.
+      CALMCP_AUTH_TOKEN: ${CALMCP_AUTH_TOKEN:-}
+      CALMCP_AUTH_TOKEN_FILE: /data/.calmcp/secrets/auth-token
+      # The token calmcp sends to calagent through /runtime/svc/calagent/.
+      CALMCP_RUNTIME_TOKEN_FILES: calagent=/data/.calmcp/secrets/calagent-token
+      # The embedded broker's seed; calagent connects with the same file.
+      CAL_NATS_NKEY: /data/.calmcp/nats/service.seed
+      # NATS for calagent on the Compose network only: 4222 is not published.
+      CALMCP_NATS_LISTEN: 0.0.0.0:4222
+      # calagent dials https://calmcp:8443, so the certificate names calmcp.
+      CALMCP_TLS_HOSTS: calmcp
+      # The address calmcp advertises over NATS. A chat from CalVis names this
+      # calmcp by runtime name, and calagent dials this address, not the
+      # browser's https://localhost:8443, which calagent cannot reach.
+      CALMCP_EXTERNAL_URL: https://calmcp:8443
+
+  calagent:
+    image: ${CALAGENT_IMAGE:-ghcr.io/seferin-x/calagent:0.7.0}
+    # No ports: calmcp reaches calagent on the Compose network.
+    # A model server on the Docker host is http://host.docker.internal:<port>.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      # The token files, seed and certificate calmcp writes; read only.
+      - caldata:/data:ro
+    configs:
+      - source: calagent.yaml
+        target: /etc/calagent/calagent.yaml
+    environment:
+      # The model server's API key; calagent reads it from its environment.
+      CALAGENT_API_KEY: ${CALAGENT_API_KEY:-}
+      # calagent reads these from calagent.yaml below, not from here. They are
+      # repeated so that a change in .env recreates the container on
+      # docker compose up -d: a change of config content alone does not.
+      CALAGENT_PROVIDER: ${CALAGENT_PROVIDER:-openai}
+      CALAGENT_MODEL: ${CALAGENT_MODEL:-}
+      CALAGENT_BASE_URL: ${CALAGENT_BASE_URL:-}
+    depends_on:
+      # calmcp is healthy once it has written the seed, the certificate and
+      # the token files and its NATS broker is up.
+      calmcp:
+        condition: service_healthy
+    restart: unless-stopped
+
+configs:
+  calagent.yaml:
+    content: |
+      runtime-name: calagent
+      listen: ":9100"
+      external-url: http://calagent:9100
+      nats-url: nats://calmcp:4222
+      nats-nkey: /data/.calmcp/nats/service.seed
+      calmcp-default: https://calmcp:8443
+      calmcp-allowlist:
+        - https://calmcp:8443
+      calmcp-ca-file: /data/.calmcp/tls/cert.pem
+      calmcp-auth-token-file: /data/.calmcp/secrets/auth-token
+      auth-token-file: /data/.calmcp/secrets/calagent-token
+      agents:
+        assistant:
+          provider: "${CALAGENT_PROVIDER:-openai}"
+          # Empty: calagent starts without the role and logs how to set it.
+          model: "${CALAGENT_MODEL:-}"
+          # Empty: the provider's default URL.
+          base-url: "${CALAGENT_BASE_URL:-}"
+          api-key: "$${CALAGENT_API_KEY}"
+          # Every model change is a proposal that a person confirms in CalVis.
+          writes: confirm
 
 volumes:
   caldata:

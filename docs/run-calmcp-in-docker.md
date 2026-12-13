@@ -12,8 +12,14 @@ release there with `compose.yaml` and `.env.example` attached.
 ## Quick start with Docker Compose
 
 This is the shortest way to run calmcp with embedded NATS and CalVis from
-the published image. In the files of a release, the image is pinned to that
-release, for example `ghcr.io/seferin-x/calmcp:0.6.0`.
+the published image. It also runs calagent, the agent behind the CalVis
+Chat pane, from the image `ghcr.io/seferin-x/calagent`. In the files of a
+release, both images are pinned to that release, for example
+`ghcr.io/seferin-x/calmcp:0.6.0`. You need Docker Compose v2.23 or newer.
+
+You set no token or key: on first start calmcp generates its bearer token,
+the token calagent requires, the NATS seed and the self-signed certificate
+in the volume.
 
 1. Make a directory and download the two files of the newest release into
    it:
@@ -24,42 +30,92 @@ release, for example `ghcr.io/seferin-x/calmcp:0.6.0`.
    curl -fL -o .env.example https://github.com/seferin-x/calmcp/releases/latest/download/env.example
    ```
 
-2. Copy `.env.example` to `.env`, then put a token after
-   `CALMCP_AUTH_TOKEN=` in `.env`. `openssl rand -hex 24` prints one.
+2. Copy `.env.example` to `.env`. Every value in it is optional. To use the
+   Chat pane, set the model now (see [Chat with an
+   agent](#chat-with-an-agent)); you can also do it later.
 
    ```bash
    cp .env.example .env
-   openssl rand -hex 24
    ```
 
-   Without a token, `docker compose` stops with the message
-   `CALMCP_AUTH_TOKEN is not set. Copy .env.example to .env and set
-   CALMCP_AUTH_TOKEN`. No token is stored in `compose.yaml`; keep `.env`
-   out of version control.
-
-3. The image package is private. Log in to `ghcr.io` once per machine, as
+3. The image packages are private. Log in to `ghcr.io` once per machine, as
    described in [Pull a published image](#pull-a-published-image).
 
-4. Start calmcp:
+4. Start calmcp and calagent:
 
    ```bash
    docker compose up -d
    ```
 
-   After about 20 seconds, `docker compose ps` shows the service as
+   After about 20 seconds, `docker compose ps` shows both services as
    `healthy`. `docker compose logs calmcp` shows the certificate
    fingerprint, as in step 2 of the [docker run quick
    start](#quick-start-with-docker-run-disk-mode).
 
-5. Open `https://localhost:8443`, accept the certificate warning, and enter
+5. Print the token calmcp generated:
+
+   ```bash
+   docker compose exec calmcp /calmcp --print-auth-token
+   ```
+
+6. Open `https://localhost:8443`, accept the certificate warning, and enter
    the token in the **This server** entry under **Saved servers…**. Select
    that entry and click **Connect**.
 
 The model is kept in the volume `<project>_caldata`, where the project is
 the directory name. `docker compose down` keeps the volume;
 `docker compose down -v` deletes it. To upgrade, download the
-`compose.yaml` of the new release, set `CALMCP_IMAGE` in `.env` to the new
-image, then run `docker compose pull && docker compose up -d`.
+`compose.yaml` of the new release, set `CALMCP_IMAGE` and `CALAGENT_IMAGE`
+in `.env` to the new images, then run
+`docker compose pull && docker compose up -d`.
+
+Upgrading from a release without calagent: a `CALMCP_AUTH_TOKEN` already in
+`.env` keeps working, and calmcp writes it to the token file calagent reads.
+The browser asks once to accept a new certificate fingerprint, because
+calmcp adds the name `calmcp` to its self-signed certificate. Add the
+`CALAGENT_*` lines of the new `.env.example` to your `.env` to set a model.
+
+### Chat with an agent
+
+The CalVis Chat pane talks to calagent through calmcp: calmcp finds
+calagent over NATS and forwards each chat to it with the calagent token.
+calagent answers with a model you choose and reads the model through
+calmcp's tools. Neither calagent nor NATS is published to the host.
+
+1. Set the model in `.env`:
+
+   | Variable | Meaning |
+   |---|---|
+   | `CALAGENT_PROVIDER` | `openai` (default) or `anthropic`. Any OpenAI-compatible server, such as a local one, uses `openai` with `CALAGENT_BASE_URL` |
+   | `CALAGENT_MODEL` | Model name, for example `gpt-4o-mini`. Empty: calagent runs with no model |
+   | `CALAGENT_BASE_URL` | API base URL of the model server. Empty uses the provider's default. A server on the Docker host is `http://host.docker.internal:<port>/v1` |
+   | `CALAGENT_API_KEY` | API key of the model server. Empty sends none |
+
+   The model server receives the text of each chat and the parts of the
+   model the agent reads. Choose a server you trust with that data.
+
+2. Apply it. Compose recreates calagent with the new settings:
+
+   ```bash
+   docker compose up -d
+   ```
+
+   With no model set, `docker compose logs calagent` shows `role assistant
+   has no model: set its model (in Compose: CALAGENT_MODEL in .env, then
+   docker compose up -d)`.
+
+3. In CalVis, open the Chat pane and pick the agent `calagent` and the role
+   `assistant`.
+
+The agent proposes each change to the model; nothing is written until you
+confirm the proposal in CalVis.
+
+CalVis tells calagent the URL of the calmcp it uses, `https://localhost:8443`,
+and calmcp's runtime name. Inside the calagent container `localhost` is
+calagent itself, so calagent finds calmcp by its runtime name over NATS and
+dials the address calmcp advertises, `CALMCP_EXTERNAL_URL`
+(`https://calmcp:8443` in `compose.yaml`). Keep that value if you change
+`compose.yaml`; the certificate already names `calmcp`.
 
 ## Pull a published image
 
@@ -101,21 +157,21 @@ Read them with
 
 ## Quick start with docker run (disk mode)
 
-1. Start a container with a named volume and a bearer token:
+1. Start a container with a named volume:
 
    ```bash
    docker run -d --name calmcp \
      -p 8443:8443 \
      -v caldata:/data \
-     -e CALMCP_AUTH_TOKEN=change-me \
      -e CALMCP_BOOTSTRAP=true \
-     ghcr.io/seferin-x/calmcp:0.6.1
+     ghcr.io/seferin-x/calmcp:0.7.0
    ```
 
-   - `-v caldata:/data` holds the `.cal` files, the lock file and the
-     self-signed certificate. See [volumes](#volumes).
-   - `CALMCP_AUTH_TOKEN` is required because the container binds
-     `0.0.0.0:8443`; without a token calmcp refuses to start. See
+   - `-v caldata:/data` holds the `.cal` files, the lock file, the
+     self-signed certificate and the bearer token. See [volumes](#volumes).
+   - On first start calmcp generates a bearer token and keeps it in
+     `/data/.calmcp/secrets/auth-token`. Print it with
+     `docker exec calmcp /calmcp --print-auth-token`. See
      [security](#security).
    - `CALMCP_BOOTSTRAP=true` creates starter `.cal` files when the volume is
      empty.
@@ -163,30 +219,33 @@ docker run -d --name calmcp \
   -e CALMCP_MODE=nats \
   -e CALMCP_CORPUS=mycorpus \
   -e CALMCP_AUTH_TOKEN=change-me \
-  ghcr.io/seferin-x/calmcp:0.6.1
+  ghcr.io/seferin-x/calmcp:0.7.0
 ```
 
 The JetStream store is `/data/.calmcp/nats` on the same volume, so the
 corpus survives container recreation. Without `CAL_NATS_NKEY` the broker
 key is generated per start and only this calmcp can connect; that is fine
-when nothing else connects. If other machines must connect, publish the
-broker port and give the broker a seed file that the other services share:
+when nothing else connects. If other services must connect, publish the
+broker port and set `CAL_NATS_NKEY=/data/.calmcp/nats/service.seed`:
 
 ```bash
 docker run -d --name calmcp \
   -p 8443:8443 -p 4222:4222 \
   -v caldata:/data \
-  -v calcreds:/creds:ro \
   -e CALMCP_MODE=nats \
   -e CALMCP_CORPUS=mycorpus \
   -e CALMCP_NATS_LISTEN=0.0.0.0:4222 \
-  -e CAL_NATS_NKEY=/creds/user.nk \
+  -e CAL_NATS_NKEY=/data/.calmcp/nats/service.seed \
   -e CALMCP_AUTH_TOKEN=change-me \
-  ghcr.io/seferin-x/calmcp:0.6.1
+  ghcr.io/seferin-x/calmcp:0.7.0
 ```
 
-Generate a seed with `calcli nats nkey gen`; the mounted file must have mode 0600
-and be owned by uid 65532, the container user.
+On its first start calmcp creates that seed on the volume (directory mode
+0700, file mode 0600) and logs `generated embedded broker seed <path>`;
+later starts reuse it, so the broker key survives restarts. Other CAL
+services connect with that same file. A seed file that already exists is
+used as it is; it must have mode 0600 and be owned by uid 65532, the
+container user.
 
 ### External NATS
 
@@ -200,7 +259,7 @@ docker run -d --name calmcp \
   -e CALMCP_CORPUS=mycorpus \
   -e CAL_NATS_NKEY=/creds/user.nk \
   -e CALMCP_AUTH_TOKEN=change-me \
-  ghcr.io/seferin-x/calmcp:0.6.1
+  ghcr.io/seferin-x/calmcp:0.7.0
 ```
 
 `CALMCP_NATS_URL` selects NATS mode with an external broker. The
@@ -223,7 +282,7 @@ docker run -d --name calmcp \
   -p 8443:8443 \
   -v caldata:/data \
   -e CALMCP_AUTH_TOKEN=change-me \
-  ghcr.io/seferin-x/calmcp:0.6.1 --mode=nats --corpus=mycorpus
+  ghcr.io/seferin-x/calmcp:0.7.0 --mode=nats --corpus=mycorpus
 ```
 
 A mounted YAML config file is selected with `CALMCP_CONFIG`:
@@ -234,7 +293,7 @@ docker run -d --name calmcp \
   -v caldata:/data \
   -v ./calmcp.yaml:/calmcp.yaml:ro \
   -e CALMCP_CONFIG=/calmcp.yaml \
-  ghcr.io/seferin-x/calmcp:0.6.1
+  ghcr.io/seferin-x/calmcp:0.7.0
 ```
 
 To run with Docker Compose, see
@@ -250,7 +309,7 @@ On first start calmcp creates a self-signed certificate in
 `/data/.calmcp/tls` and reuses it after. It survives container recreation
 because it is on the volume. A new container has a new hostname, but that
 does not replace the certificate; only a change of `CALMCP_EXTERNAL_URL`
-does. Delete the directory to force a new one:
+or `CALMCP_TLS_HOSTS` does. Delete the directory to force a new one:
 
 ```bash
 docker run --rm -v caldata:/data busybox rm -rf /data/.calmcp/tls
@@ -271,11 +330,29 @@ docker run -d --name calmcp \
   -e CALMCP_TLS_CERT=/certs/tls.crt \
   -e CALMCP_TLS_KEY=/certs/tls.key \
   -e CALMCP_AUTH_TOKEN=change-me \
-  ghcr.io/seferin-x/calmcp:0.6.1
+  ghcr.io/seferin-x/calmcp:0.7.0
 ```
 
 The key must be readable by uid 65532, the container user; on a
 bind-mounted directory, `sudo chown 65532:65532 certs/tls.key` makes it so.
+
+With Docker Compose, calagent connects to `https://calmcp:8443` and trusts
+the certificate in `/data/.calmcp/tls/cert.pem`. calmcp writes that file
+only for its self-signed certificate, so with your own certificate:
+
+- the certificate must also name `calmcp`;
+- copy the certificate of the CA that signed it into the volume, start
+  calmcp first, then the rest:
+
+  ```bash
+  docker compose up -d calmcp
+  docker run --rm -v <project>_caldata:/data -v ./certs:/src:ro busybox sh -c \
+    'mkdir -p /data/.calmcp/tls && cp /src/ca.crt /data/.calmcp/tls/cert.pem &&
+     chown -R 65532:65532 /data/.calmcp/tls && chmod 700 /data/.calmcp/tls'
+  docker compose up -d
+  ```
+
+Without that file calagent stops at start with `config: calmcp-ca-file`.
 
 To make a certificate a browser trusts for a private host name, use
 [mkcert](https://github.com/FiloSottile/mkcert). `mkcert -install` adds its
@@ -298,6 +375,20 @@ was created. Set `CALMCP_EXTERNAL_URL` so the certificate names your host:
 -e CALMCP_EXTERNAL_URL=https://calmcp.test:8443
 ```
 
+`CALMCP_TLS_HOSTS` (config key `tls-hosts`) adds more names or IP
+addresses to the self-signed certificate, comma separated, with no scheme
+or port. Use it for the name other containers dial, such as the Compose
+service name, so a client that trusts `/data/.calmcp/tls/cert.pem` can
+verify `https://calmcp:8443`:
+
+```bash
+-e CALMCP_TLS_HOSTS=calmcp
+```
+
+Adding a name replaces the certificate once, so browsers ask you to accept
+the new fingerprint (it is in `docker logs`). After that the certificate is
+reused. `CALMCP_TLS_HOSTS` has no effect with your own certificate.
+
 ### Behind a TLS reverse proxy
 
 Terminate TLS in the proxy and give calmcp plain HTTP inside the network:
@@ -319,10 +410,26 @@ trusted certificate too.
 
 ## Security
 
-The token is required because the container binds `0.0.0.0:8443`: with no
-token on a non-loopback bind, calmcp refuses to start. Environment values
-are visible in `docker inspect calmcp`, so prefer a mounted config file for
-the token in shared environments.
+Every MCP request needs the bearer token, because the container binds
+`0.0.0.0:8443`. The image sets
+`CALMCP_AUTH_TOKEN_FILE=/data/.calmcp/secrets/auth-token`: on first start
+calmcp generates a token (48 hex characters), writes it to that file (mode
+0600) and logs `generated auth token in /data/.calmcp/secrets/auth-token`.
+The token is never logged. Print it with:
+
+```bash
+docker exec calmcp /calmcp --print-auth-token
+```
+
+With Docker Compose: `docker compose exec calmcp /calmcp --print-auth-token`.
+The token stays the same while the volume is kept, also when the container
+is recreated.
+
+Setting `CALMCP_AUTH_TOKEN` replaces the generated token: calmcp uses the
+value you set and writes it to the token file. Environment values are
+visible in `docker inspect calmcp`, so prefer a mounted config file, or the
+generated token, in shared environments. A token file that other users can
+read, or an empty one, stops calmcp at startup.
 
 ## Volumes
 
@@ -363,4 +470,6 @@ docker run --user "$(id -u):$(id -g)" ...
   `docker rm -f calmcp`, then the `docker run` line again. A restart
   requested over NATS re-executes the same binary inside the container and
   cannot upgrade it.
-- The chat console needs a calagent gateway and is unused in this image.
+- The CalVis Chat pane needs calagent. The Compose deployment runs it; see
+  [Chat with an agent](#chat-with-an-agent). With `docker run` alone, the
+  Chat pane has no agent.
